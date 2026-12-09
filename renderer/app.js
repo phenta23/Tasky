@@ -1183,6 +1183,11 @@ function renderNotes() {
     b.onclick = () => {
       document.execCommand("styleWithCSS", false, true);
       if (b.dataset.cmd) document.execCommand(b.dataset.cmd);
+      if (b.dataset.cmd === "removeFormat") {          // also clear colors/backgrounds on whole lines (e.g. pasted from a web page)
+        const sel = getSelection();
+        ed.querySelectorAll("[style]").forEach(el => { if (el.tagName !== "IMG" && sel.containsNode(el, true)) el.removeAttribute("style"); });
+        ed.querySelectorAll("font").forEach(el => { if (sel.containsNode(el, true)) el.replaceWith(...el.childNodes); });
+      }
       if (b.dataset.block) document.execCommand("formatBlock", false, b.dataset.block);
       if (b.dataset.hl) document.execCommand("hiliteColor", false, b.dataset.hl);
       if (b.dataset.fc) document.execCommand("foreColor", false, b.dataset.fc);
@@ -1434,10 +1439,15 @@ function wireImages(ed, panel, save) {
   ed.addEventListener("paste", e => {
     const files = imageFiles(e.clipboardData);
     if (files.length) { e.preventDefault(); insertImages(ed, files); return; }
-    // pasted web content: drop pictures that cannot be shown (local files, blobs)
-    setTimeout(() => ed.querySelectorAll("img").forEach(img => {
-      if (!safeImg(img.getAttribute("src"))) img.remove(); else img.className = "note-img";
-    }), 0);
+    // pasted web content: keep bold, lists, links …, but not the page's colors, fonts and backgrounds
+    const html = e.clipboardData?.getData("text/html");
+    if (!html) return;                                   // plain text: the browser pastes it as it is
+    e.preventDefault();
+    const tpl = document.createElement("template");
+    tpl.innerHTML = sanitizeHtml(html);
+    tpl.content.querySelectorAll("[style]").forEach(el => { if (el.tagName !== "IMG") el.removeAttribute("style"); });
+    tpl.content.querySelectorAll("font, mark").forEach(el => el.replaceWith(...el.childNodes));
+    document.execCommand("insertHTML", false, tpl.innerHTML);
   });
   ed.addEventListener("dragover", e => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); });
   ed.addEventListener("drop", e => {

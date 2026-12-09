@@ -4,7 +4,7 @@ Tasks, Notizen und Daily Goals – als Windows-App mit Glas-Design.
 
 ## Installer weitergeben
 
-`Tasky-Setup-1.13.2.exe` ist der fertige Installer. Einfach an Freunde schicken.
+`Tasky-Setup-1.13.3.exe` ist der fertige Installer. Einfach an Freunde schicken.
 Beim Öffnen:
 1. Willkommensseite (mit Credits)
 2. Installationsordner wählen (Standard: `C:\Users\<Name>\AppData\Local\Programs\Tasky`)
