@@ -388,6 +388,7 @@ function download(url, dest, total, onProgress) {
     req.on("response", res => {
       if (res.statusCode !== 200) { clearTimeout(stall); return reject(new Error("Download failed (" + res.statusCode + ")")); }
       const out = fs.createWriteStream(dest);
+      out.on("error", e => { clearTimeout(stall); req.abort(); reject(e); });   // e.g. file locked → no crash
       const hash = crypto.createHash("sha256");
       let got = 0;
       res.on("data", chunk => {
@@ -441,7 +442,8 @@ async function runUpdater() {
   }
   const version = String(rel.tag_name).replace(/^v/i, "");
   try {
-    const dest = path.join(app.getPath("temp"), `Tasky-Setup-${version}.exe`);
+    // own file name per download: an installer that is still running keeps its file locked
+    const dest = path.join(app.getPath("temp"), `Tasky-Setup-${version}-${Date.now()}.exe`);
     const totalMb = (asset.size / 1048576).toFixed(0);
     let lastPct = -1;
     const res = await download(asset.browser_download_url, dest, asset.size, (got, total) => {
