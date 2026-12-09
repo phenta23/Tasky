@@ -149,7 +149,8 @@ const TAB_W = 22, TAB_OPEN_W = 168, TAB_H = 70;
 
 function sliderBounds(width) {
   const area = screen.getPrimaryDisplay().workArea;
-  return { x: area.x + area.width - width, y: area.y + 64, width, height: TAB_H };
+  const top = Math.min(Math.max(0, settings.sliderTop ?? 64), area.height - TAB_H);   // the user can drag it up/down
+  return { x: area.x + area.width - width, y: area.y + top, width, height: TAB_H };
 }
 
 // ---------- Keep the edge tab "on the desktop": directly above the wallpaper/icons,
@@ -270,6 +271,13 @@ ipcMain.on("slider:hover", (_e, open) => {
   pinToDesktop();
 });
 ipcMain.on("slider:open", () => showMain());
+// hold the left mouse button on the tab and move it up or down along the screen edge
+ipcMain.on("slider:drag", (_e, y, done) => {
+  if (!slider || typeof y !== "number" || !isFinite(y)) return;
+  settings.sliderTop = Math.round(y - screen.getPrimaryDisplay().workArea.y);
+  slider.setBounds(sliderBounds(slider.getBounds().width));
+  if (done) saveSettings();
+});
 
 function createTray() {
   const icon = nativeImage.createFromPath(path.join(__dirname, "build", process.platform === "win32" ? "icon.ico" : "icon.png"));
@@ -446,8 +454,8 @@ async function runUpdater() {
     if (digest.startsWith("sha256:") && digest.slice(7).toLowerCase() !== res.sha256) throw new Error("Checksum mismatch");
     sendStatus({ state: "installing", version });
     await wait(600);
-    // silent install into the same folder; the installer starts Tasky again when it is done
-    spawn(dest, ["/S"], { detached: true, stdio: "ignore" }).unref();
+    // silent install into the same folder; --force-run makes the installer start Tasky again when it is done
+    spawn(dest, ["/S", "--force-run"], { detached: true, stdio: "ignore" }).unref();
     quitting = true;
     setTimeout(() => app.exit(0), 300);
     return true;

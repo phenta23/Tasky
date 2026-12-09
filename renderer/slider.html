@@ -33,6 +33,7 @@
   body.open .grip { opacity: 0; width: 0; }
   body.open .label { opacity: 1; transform: none; }
   .tab:active { filter: brightness(1.1); }
+  body.dragging .tab { cursor: grabbing; }
   body.enter .tab { animation: slideIn .32s cubic-bezier(.2, .9, .25, 1.15) both; }
   @keyframes slideIn { from { transform: translateX(100%); } }
 </style>
@@ -47,7 +48,7 @@
     </div>
   </div>
 <script>
-  const bridge = window.slider || { hover() {}, open() {}, onTheme() {} };
+  const bridge = window.slider || { hover() {}, open() {}, drag() {}, onTheme() {} };
   const setTheme = t => { document.documentElement.dataset.theme = t || "graphite"; };
   setTheme(new URLSearchParams(location.search).get("theme"));
   // the main process sends the theme every time the tab appears → slide in
@@ -67,7 +68,28 @@
     document.body.classList.remove("open");
     closeTimer = setTimeout(() => bridge.hover(false), 220);            // shrink after the animation
   });
+  // press and hold, then move: drag the tab up/down (a plain click still opens Tasky)
+  let press = null, dragged = false;
+  tab.addEventListener("pointerdown", e => {
+    if (e.button !== 0) return;
+    press = { y: e.screenY, grab: e.clientY }; dragged = false;
+    tab.setPointerCapture(e.pointerId);
+  });
+  tab.addEventListener("pointermove", e => {
+    if (!press) return;
+    if (!dragged && Math.abs(e.screenY - press.y) < 4) return;
+    dragged = true; document.body.classList.add("dragging");
+    bridge.drag(e.screenY - press.grab);
+  });
+  const release = e => {
+    if (!press) return;
+    if (dragged) bridge.drag(e.screenY - press.grab, true);
+    press = null; document.body.classList.remove("dragging");
+  };
+  tab.addEventListener("pointerup", release);
+  tab.addEventListener("pointercancel", release);
   tab.addEventListener("click", () => {
+    if (dragged) { dragged = false; return; }
     document.body.classList.remove("open");
     bridge.hover(false);
     bridge.open();
