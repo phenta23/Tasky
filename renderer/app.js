@@ -30,6 +30,7 @@ const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1
 const task = (text, done = false, notes = "") => ({ id: uid(), text, done, notes });
 const plain = html => (html || "").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim();
 const avColor = name => AV_COLORS[[...String(name)].reduce((a, ch) => a + ch.charCodeAt(0), 0) % AV_COLORS.length];
+const PIN = `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M16 3l5 5-3 1-4 4 1 5-2 2-4-4-5 5-1-1 5-5-4-4 2-2 5 1 4-4z"/></svg>`;
 const TRASH = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>`;
 const avatarHtml = (p, extra = "", title = "") => {
   const name = typeof p === "string" ? p : (p.name || "?");
@@ -276,7 +277,7 @@ async function refreshTeams() {
       todos: (r.team_tasks || [])
         .sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || new Date(b.created_at) - new Date(a.created_at))
         .map(t => ({ id: t.id, text: t.text, done: t.done, notes: t.notes || "", position: t.position ?? 0,
-                     parentId: t.parent_id || null, color: t.color || null,
+                     parentId: t.parent_id || null, color: t.color || null, pinned: !!t.pinned,
                      updatedBy: t.updated_by, updatedAt: t.updated_at ? new Date(t.updated_at).getTime() : 0 }))
     }));
     // nicknames + profile pictures of everyone involved
@@ -963,13 +964,14 @@ function renderTodos() {
 
   // tasks without a (known) parent are the top level; subtasks hang below their parent
   const isRoot = t => !t.parentId || !c.todos.some(x => x.id === t.parentId);
-  const roots = c.todos.filter(isRoot);
+  const pinFirst = arr => [...arr.filter(t => t.pinned), ...arr.filter(t => !t.pinned)];
+  const roots = pinFirst(c.todos.filter(isRoot));
   const openRoots = roots.filter(t => !t.done), doneRoots = roots.filter(t => t.done);
   const collapsed = u.collapsed ||= {};
   const branch = (t, depth) => {
     list.appendChild(todoEl(c, t, depth));
     if (collapsed[t.id]) return;
-    const kids = childrenOf(c, t.id);
+    const kids = pinFirst(childrenOf(c, t.id));
     [...kids.filter(k => !k.done), ...kids.filter(k => k.done)].forEach(k => branch(k, depth + 1));
   };
 
@@ -1011,7 +1013,7 @@ function todoEl(c, t, depth = 0) {
       <svg width="10" height="10" viewBox="0 0 10 10"><path d="M3 2l4 3-4 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`
       : `<span class="twisty-space"></span>`}
     <div class="check" title="${edit ? (t.done ? "Mark as open" : "Mark as done") : "View only"}"></div>
-    <span class="todo-text">${esc(t.text)}</span>
+    <span class="todo-text">${esc(t.text)}${t.pinned ? `<span class="pin-ico" title="Pinned">${PIN}</span>` : ""}</span>
     ${kids.length ? `<span class="sub-count" title="Subtasks done">${kids.filter(k => k.done).length}/${kids.length}</span>` : ""}
     ${c.team ? todoPeople(c, t) : ""}${plain(t.notes) ? `<span class="note-ico" title="Has notes">≡</span>` : ""}
     ${edit ? `<button class="row-del" title="Delete task${kids.length ? " and its subtasks" : ""}">${TRASH}</button>` : ""}`;
@@ -1032,6 +1034,7 @@ function todoEl(c, t, depth = 0) {
     e.preventDefault(); e.stopPropagation();
     const items = [];
     if (depth < 3) items.push({ label: "Add subtask", icon: "＋", fn: () => addSubtask(c, t) });
+    items.push({ label: t.pinned ? "Unpin" : "Pin to top", icon: PIN, fn: () => { ops.patchTask(c, t, { pinned: !t.pinned }); renderTodos(); } });
     items.push({ label: "Rename", icon: "✎", fn: () => startRename(c, t) });
     items.push({ label: "Open notes", icon: "≡", fn: () => d.click() });
     items.push({ colors: COLORS, value: t.color, fn: col => { ops.patchTask(c, t, { color: col }); renderTodos(); } });
@@ -1045,7 +1048,8 @@ function todoEl(c, t, depth = 0) {
 
 function refreshRow(t) {
   const row = t && document.querySelector(`.todo[data-id="${t.id}"]`); if (!row) return;
-  const txt = row.querySelector(".todo-text"); if (txt) txt.textContent = t.text;
+  const txt = row.querySelector(".todo-text");
+  if (txt) { if (txt.firstChild?.nodeType === 3) txt.firstChild.nodeValue = t.text; else txt.prepend(t.text); }
   const has = !!plain(t.notes), ico = row.querySelector(".note-ico");
   if (has && !ico) row.querySelector(".todo-text").insertAdjacentHTML("afterend", `<span class="note-ico" title="Has notes">≡</span>`);
   if (!has && ico) ico.remove();
@@ -1216,6 +1220,7 @@ function onTaskBroadcast(p) {
   const t = c.todos.find(x => x.id === p.id); if (!t) return;
   const allowed = {};
   ["text", "notes", "done"].forEach(k => { if (k in p.patch) allowed[k] = p.patch[k]; });
+  if ("pinned" in p.patch) allowed.pinned = p.patch.pinned === true;
   if ("color" in p.patch) allowed.color = COLORS.includes(p.patch.color) ? p.patch.color : null;
   Object.assign(t, allowed, { updatedBy: p.by, updatedAt: Date.now() });
   if (ui.view === "cat" && activeCat() === c) {

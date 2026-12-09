@@ -63,6 +63,9 @@ create index if not exists team_tasks_parent_idx on public.team_tasks (parent_id
 -- optional color of a task (same palette as categories)
 alter table public.team_tasks add column if not exists color text;
 
+-- pinned tasks are shown on top
+alter table public.team_tasks add column if not exists pinned boolean not null default false;
+
 -- who edited a task last (shown with their profile picture)
 alter table public.team_tasks add column if not exists updated_by uuid references auth.users on delete set null;
 
