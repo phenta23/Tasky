@@ -332,6 +332,11 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .todo.colored { box-shadow: inset 4px 0 0 var(--tc); background: color-mix(in srgb, var(--tc) 22%, transparent); }
 .todo.colored:hover { background: color-mix(in srgb, var(--tc) 30%, transparent); }
 .todo.colored.sel { background: color-mix(in srgb, var(--tc) 34%, var(--strong)); }
+/* completed: green outline instead of the task's own color (the color stays saved and comes back when reopened) */
+.todo.done, .todo.done.sel { border-color: rgba(110, 200, 140, .55); }
+.todo.done.colored { box-shadow: none; background: transparent; }
+.todo.done.colored:hover { background: var(--hover); }
+.todo.done.colored.sel { background: var(--strong); }
 .ctx-sep { height: 1px; margin: 4px 6px; background: var(--border); }
 
 /* ================= Toast with Undo ================= */
