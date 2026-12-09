@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tasky</title>
+<style>
+  :root {
+    --glass: rgba(255, 255, 255, 0.06);
+    --glass-hover: rgba(255, 255, 255, 0.09);
+    --glass-strong: rgba(255, 255, 255, 0.12);
+    --border: rgba(255, 255, 255, 0.12);
+    --border-strong: rgba(255, 255, 255, 0.22);
+    --text: #eef0f4;
+    --muted: rgba(238, 240, 244, 0.5);
+    --faint: rgba(238, 240, 244, 0.28);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--text); height: 100vh; overflow: hidden;
+    background: radial-gradient(ellipse at 20% 0%, #2b303b 0%, transparent 60%),
+                radial-gradient(ellipse at 90% 100%, #262b35 0%, transparent 55%),
+                #15171c;
+  }
+  .blob { position: fixed; border-radius: 50%; filter: blur(110px); z-index: 0; pointer-events: none; }
+  .b1 { width: 480px; height: 480px; background: #5d6b85; top: -160px; left: -120px; opacity: .35; }
+  .b2 { width: 420px; height: 420px; background: #4a5568; bottom: -180px; right: 5%; opacity: .3; }
+
+  .app { position: relative; z-index: 1; display: grid; grid-template-columns: 270px 1fr; gap: 16px; height: 100vh; padding: 16px; }
+  .glass {
+    background: var(--glass); border: 1px solid var(--border); border-radius: 20px;
+    backdrop-filter: blur(28px) saturate(120%); -webkit-backdrop-filter: blur(28px) saturate(120%);
+    box-shadow: 0 20px 50px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.08);
+  }
+  button { font-family: inherit; }
+  .scroll::-webkit-scrollbar { width: 6px; }
+  .scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 3px; }
+
+  /* ---------- Sidebar ---------- */
+  .sidebar { display: flex; flex-direction: column; padding: 22px 14px; min-height: 0; }
+  .logo { font-size: 22px; font-weight: 600; letter-spacing: .3px; padding: 0 10px 22px; }
+  .logo span { color: var(--muted); font-weight: 300; }
+  .side-scroll { flex: 1; overflow-y: auto; min-height: 0; }
+  .section { margin-bottom: 22px; }
+  .label { font-size: 11px; font-weight: 600; letter-spacing: 1.5px; color: var(--faint); padding: 0 10px 8px; }
+  .cat {
+    display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; cursor: pointer;
+    border: 1px solid transparent; transition: background .15s, border-color .15s; font-size: 14px; color: rgba(238,240,244,.8);
+  }
+  .cat:hover { background: var(--glass-hover); }
+  .cat.active { background: var(--glass-strong); border-color: var(--border); color: var(--text); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .cat-name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badge { font-size: 11px; color: var(--muted); min-width: 16px; text-align: right; }
+  .del { display: none; background: none; border: none; color: var(--muted); cursor: pointer; font-size: 13px; }
+  .cat:hover .del { display: block; }
+  .cat:hover .badge, .cat:hover .avatars.small { display: none; }
+  .del:hover { color: var(--text); }
+  .new-btn {
+    width: 100%; margin-top: 4px; padding: 9px 12px; border-radius: 12px; cursor: pointer; text-align: left;
+    border: 1px dashed var(--border); background: none; color: var(--muted); font-size: 13px; transition: .15s;
+  }
+  .new-btn:hover { background: var(--glass-hover); color: var(--text); border-style: solid; }
+
+  .avatars { display: flex; }
+  .av {
+    width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 11px; font-weight: 600; color: #1a1d23; border: 2px solid #22252c; margin-left: -7px;
+  }
+  .av:first-child { margin-left: 0; }
+  .avatars.small .av { width: 18px; height: 18px; font-size: 8px; border-width: 1.5px; margin-left: -5px; }
+  .avatars.small .av:first-child { margin-left: 0; }
+
+  /* ---------- Main ---------- */
+  .main { display: flex; flex-direction: column; padding: 24px 28px; min-height: 0; }
+  .head { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+  .head .dot { width: 10px; height: 10px; }
+  .title {
+    flex: 1; min-width: 0; font-size: 26px; font-weight: 600; background: none; border: none;
+    color: var(--text); outline: none; border-radius: 8px; padding: 4px 6px; font-family: inherit;
+  }
+  .title:focus { background: rgba(255,255,255,.05); }
+  .swatches { display: flex; gap: 7px; }
+  .sw { width: 16px; height: 16px; border-radius: 50%; cursor: pointer; outline: 2px solid transparent; outline-offset: 2px; transition: .15s; }
+  .sw:hover { transform: scale(1.12); }
+  .sw.sel { outline-color: rgba(255,255,255,.6); }
+  .share-btn {
+    display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 8px; border-radius: 12px; cursor: pointer;
+    background: rgba(255,255,255,.06); border: 1px solid var(--border); color: var(--text); font-size: 13px;
+  }
+  .share-btn:hover { background: rgba(255,255,255,.12); }
+  .team-tag { font-size: 11px; letter-spacing: 1.2px; color: var(--muted); border: 1px solid var(--border); border-radius: 6px; padding: 2px 7px; }
+
+  .columns { flex: 1; display: grid; grid-template-columns: minmax(300px, 380px) 1fr; gap: 16px; min-height: 0; }
+  @media (max-width: 900px) { .columns { grid-template-columns: 1fr; overflow-y: auto; } }
+  .panel { display: flex; flex-direction: column; min-height: 0; background: rgba(255,255,255,.03); border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
+  .panel-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
+  .panel-title { font-size: 11px; font-weight: 600; letter-spacing: 1.5px; color: var(--muted); }
+  .count { font-size: 12px; color: var(--faint); }
+
+  /* ---------- Tasks ---------- */
+  .progress { height: 3px; background: rgba(255,255,255,.08); border-radius: 2px; margin-bottom: 14px; overflow: hidden; }
+  .progress > div { height: 100%; border-radius: 2px; transition: width .3s; }
+  .add-row { display: flex; gap: 8px; margin-bottom: 10px; }
+  .add-input {
+    flex: 1; padding: 10px 12px; border-radius: 10px; font-size: 14px; font-family: inherit;
+    background: rgba(255,255,255,.05); border: 1px solid var(--border); color: var(--text); outline: none;
+  }
+  .add-input::placeholder { color: var(--faint); }
+  .add-input:focus { border-color: var(--border-strong); background: rgba(255,255,255,.08); }
+  .add-btn { width: 38px; border-radius: 10px; cursor: pointer; font-size: 18px; background: rgba(255,255,255,.08); border: 1px solid var(--border); color: var(--text); }
+  .add-btn:hover { background: rgba(255,255,255,.14); }
+  .list { flex: 1; overflow-y: auto; min-height: 0; margin-right: -6px; padding-right: 6px; }
+
+  .todo {
+    display: flex; align-items: center; gap: 12px; padding: 10px 10px; border-radius: 10px; cursor: pointer;
+    font-size: 14px; border: 1px solid transparent; transition: background .15s;
+  }
+  .todo:hover { background: rgba(255,255,255,.05); }
+  .todo.sel { background: rgba(255,255,255,.1); border-color: var(--border); }
+  .check {
+    width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0; cursor: pointer;
+    border: 1.5px solid rgba(255,255,255,.35); display: grid; place-items: center; transition: .15s;
+  }
+  .check:hover { border-color: rgba(255,255,255,.75); }
+  .todo.done .check { background: rgba(255,255,255,.85); border-color: transparent; }
+  .todo.done .check::after { content: ""; width: 5px; height: 9px; border: solid #15171c; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }
+  .todo.done .check:hover { background: rgba(255,140,140,.8); }
+  .todo-text { flex: 1; word-break: break-word; }
+  .todo.done .todo-text { color: var(--faint); text-decoration: line-through; }
+  .note-ico { font-size: 11px; color: var(--faint); }
+  .done-toggle { margin: 12px 0 4px; padding: 4px 8px; font-size: 12px; color: var(--muted); cursor: pointer; background: none; border: none; }
+  .done-toggle:hover { color: var(--text); }
+  .none { color: var(--faint); font-size: 13px; padding: 10px 8px; }
+
+  /* ---------- Task notes ---------- */
+  .task-title {
+    font-size: 19px; font-weight: 600; background: none; border: none; color: var(--text); outline: none;
+    border-radius: 8px; padding: 4px 6px; margin: -4px -6px 10px; font-family: inherit; width: calc(100% + 12px);
+  }
+  .task-title:focus { background: rgba(255,255,255,.05); }
+  .task-meta { font-size: 12px; color: var(--faint); margin-bottom: 12px; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
+  .tb { min-width: 32px; height: 30px; padding: 0 9px; border-radius: 8px; cursor: pointer; background: none; border: 1px solid transparent; color: rgba(238,240,244,.75); font-size: 13px; }
+  .tb:hover { background: rgba(255,255,255,.08); color: var(--text); }
+  .sep { width: 1px; height: 18px; background: var(--border); margin: 0 6px; }
+  .mini { width: 16px; height: 16px; border-radius: 4px; cursor: pointer; margin: 0 2px; border: 1px solid rgba(255,255,255,.2); }
+  .mini:hover { transform: scale(1.12); }
+  .editor { flex: 1; overflow-y: auto; padding: 4px; font-size: 15px; line-height: 1.7; outline: none; min-height: 120px; }
+  .editor:empty::before { content: "Write notes for this task …"; color: var(--faint); }
+  .editor ul, .editor ol { padding-left: 22px; }
+  .editor h2 { font-size: 18px; font-weight: 600; margin: 4px 0; }
+  .empty { flex: 1; display: grid; place-items: center; color: var(--muted); text-align: center; font-size: 14px; line-height: 1.6; }
+
+  /* ---------- Modal ---------- */
+  .overlay { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(10,11,14,.45); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: fade .15s; }
+  @keyframes fade { from { opacity: 0; } }
+  .modal { width: min(420px, 92vw); padding: 24px; background: rgba(40,44,54,.7); }
+  .modal h3 { font-size: 17px; font-weight: 600; margin-bottom: 8px; }
+  .modal p { font-size: 14px; color: var(--muted); line-height: 1.5; margin-bottom: 18px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .btn { padding: 9px 16px; border-radius: 10px; cursor: pointer; font-size: 13px; border: 1px solid var(--border); background: rgba(255,255,255,.06); color: var(--text); }
+  .btn:hover { background: rgba(255,255,255,.12); }
+  .btn.primary { background: rgba(255,255,255,.88); color: #15171c; border-color: transparent; font-weight: 600; }
+  .btn.primary:hover { background: #fff; }
+  .btn.danger { background: rgba(240,120,120,.85); color: #1a1d23; border-color: transparent; font-weight: 600; }
+  .btn.danger:hover { background: rgb(240,130,130); }
+  .member { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 14px; }
+  .member .av { margin: 0; }
+  .member .role { margin-left: auto; font-size: 12px; color: var(--faint); }
+  .code-box { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; margin: 6px 0 16px; border-radius: 10px; background: rgba(255,255,255,.06); border: 1px solid var(--border); font-family: Consolas, monospace; letter-spacing: 2px; }
+  .small-label { font-size: 11px; font-weight: 600; letter-spacing: 1.5px; color: var(--faint); margin-top: 6px; }
+  .hint { font-size: 12px; color: var(--faint); margin-top: 14px; }
+</style>
+</head>
+<body>
+<div class="blob b1"></div><div class="blob b2"></div>
+
+<div class="app">
+  <aside class="sidebar glass">
+    <div class="logo">Tasky<span>.</span></div>
+    <div class="side-scroll scroll">
+      <div class="section">
+        <div class="label">YOUR CATEGORIES</div>
+        <div id="ownCats"></div>
+        <button class="new-btn" id="newOwn">+ New category</button>
+      </div>
+      <div class="section">
+        <div class="label">TEAM CATEGORIES</div>
+        <div id="teamCats"></div>
+        <button class="new-btn" id="newTeam">+ New team category</button>
+      </div>
+    </div>
+  </aside>
+  <main class="main glass" id="main"></main>
+</div>
+
+<script>
+const ME = "You";
+const COLORS = ["#c9d4e6", "#9fb4d4", "#a8c4b8", "#d4c3a3", "#c9a9b4", "#b3a9cf"];
+const AV_COLORS = ["#c9d4e6", "#a8c4b8", "#d4c3a3", "#c9a9b4", "#b3a9cf", "#9fb4d4"];
+const HIGHLIGHTS = ["rgba(255,236,150,.28)", "rgba(150,210,190,.25)", "rgba(160,190,240,.25)"];
+const TEXTCOLORS = ["#eef0f4", "#9fb4d4", "#d4c3a3", "#c9a9b4"];
+const KEY = "tasky-v3";
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+const code = () => Array.from({ length: 6 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 32)]).join("");
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+const task = (text, done = false, notes = "") => ({ id: uid(), text, done, notes, created: Date.now() });
+
+let data = load() || {
+  activeId: null,
+  cats: [
+    { id: uid(), name: "Work", color: "#9fb4d4", team: false, showDone: false, selected: null, todos: [
+        task("Finish presentation", false, "<h2>Slides</h2><ul><li>Intro</li><li>Numbers Q4</li></ul>Deadline <span style='background-color:rgba(255,236,150,.28)'>Thursday 10 am</span>"),
+        task("Answer emails"),
+        task("Prepare team meeting", true) ] },
+    { id: uid(), name: "Groceries", color: "#a8c4b8", team: false, showDone: false, selected: null, todos: [ task("Milk"), task("Bread") ] },
+    { id: uid(), name: "Project Launch", color: "#b3a9cf", team: true, code: code(), showDone: false, selected: null,
+      members: [ME, "Anna", "Max"], todos: [ task("Write landing page copy"), task("Test signup flow") ] },
+    { id: uid(), name: "Family", color: "#d4c3a3", team: true, code: code(), showDone: false, selected: null,
+      members: [ME, "Lisa"], todos: [ task("Plan weekend trip") ] }
+  ]
+};
+if (!data.activeId && data.cats[0]) data.activeId = data.cats[0].id;
+
+function load() { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {} }
+const active = () => data.cats.find(c => c.id === data.activeId);
+const avColor = name => AV_COLORS[[...name].reduce((a, ch) => a + ch.charCodeAt(0), 0) % AV_COLORS.length];
+const avatars = (members, cls = "") =>
+  `<div class="avatars ${cls}">${members.slice(0, 4).map(m => `<div class="av" title="${esc(m)}" style="background:${avColor(m)}">${esc(m[0].toUpperCase())}</div>`).join("")}</div>`;
+
+/* ---------- Modal helpers ---------- */
+function modal(html) {
+  const o = document.createElement("div");
+  o.className = "overlay";
+  o.innerHTML = `<div class="modal glass">${html}</div>`;
+  o.onclick = e => { if (e.target === o) o.remove(); };
+  document.body.appendChild(o);
+  return o;
+}
+function confirmBox(title, text, okLabel = "Delete") {
+  return new Promise(res => {
+    const o = modal(`<h3>${esc(title)}</h3><p>${esc(text)}</p>
+      <div class="modal-actions"><button class="btn" data-a="no">Cancel</button><button class="btn danger" data-a="yes">${esc(okLabel)}</button></div>`);
+    o.querySelector('[data-a="no"]').onclick = () => { o.remove(); res(false); };
+    o.querySelector('[data-a="yes"]').onclick = () => { o.remove(); res(true); };
+    o.querySelector('[data-a="yes"]').focus();
+  });
+}
+
+/* ---------- Sidebar ---------- */
+function renderSidebar() {
+  ["ownCats", "teamCats"].forEach(id => document.getElementById(id).innerHTML = "");
+  data.cats.forEach(c => {
+    const open = c.todos.filter(t => !t.done).length;
+    const d = document.createElement("div");
+    d.className = "cat" + (c.id === data.activeId ? " active" : "");
+    d.innerHTML = `<span class="dot" style="background:${c.color}"></span>
+      <span class="cat-name">${esc(c.name)}</span>
+      ${c.team ? avatars(c.members, "small") : ""}
+      <span class="badge">${open || ""}</span>
+      <button class="del" title="Delete category">✕</button>`;
+    d.onclick = () => { data.activeId = c.id; save(); render(); };
+    d.querySelector(".del").onclick = async e => {
+      e.stopPropagation();
+      const msg = c.team ? "This removes the category for you. Other members keep their access." : "All tasks and notes in this category will be deleted.";
+      if (!(await confirmBox(`Delete "${c.name}"?`, msg))) return;
+      data.cats = data.cats.filter(x => x !== c);
+      if (data.activeId === c.id) data.activeId = data.cats[0]?.id || null;
+      save(); render();
+    };
+    document.getElementById(c.team ? "teamCats" : "ownCats").appendChild(d);
+  });
+}
+
+function newCategory(team) {
+  const c = { id: uid(), name: team ? "New team category" : "New category",
+    color: COLORS[data.cats.length % COLORS.length], team, showDone: false, selected: null, todos: [] };
+  if (team) { c.members = [ME]; c.code = code(); }
+  data.cats.push(c); data.activeId = c.id;
+  save(); render();
+  const t = document.getElementById("title"); t.focus(); t.select();
+}
+document.getElementById("newOwn").onclick = () => newCategory(false);
+document.getElementById("newTeam").onclick = () => newCategory(true);
+
+/* ---------- Main ---------- */
+function renderMain() {
+  const main = document.getElementById("main");
+  const c = active();
+  if (!c) { main.innerHTML = `<div class="empty">Create your first category on the left.</div>`; return; }
+
+  main.innerHTML = `
+    <div class="head">
+      <span class="dot" style="background:${c.color}"></span>
+      <input class="title" id="title">
+      ${c.team ? `<span class="team-tag">TEAM</span><button class="share-btn" id="shareBtn">${avatars(c.members)} Share</button>` : ""}
+      <div class="swatches">${COLORS.map(col => `<div class="sw ${col === c.color ? "sel" : ""}" data-c="${col}" style="background:${col}"></div>`).join("")}</div>
+    </div>
+    <div class="columns">
+      <section class="panel">
+        <div class="panel-head"><span class="panel-title">TASKS</span><span class="count" id="count"></span></div>
+        <div class="progress"><div id="bar" style="background:${c.color}"></div></div>
+        <div class="add-row">
+          <input class="add-input" id="addInput" placeholder="New task …">
+          <button class="add-btn" id="addBtn">+</button>
+        </div>
+        <div class="list scroll" id="todos"></div>
+      </section>
+      <section class="panel" id="notes"></section>
+    </div>`;
+
+  const title = document.getElementById("title");
+  title.value = c.name;
+  title.oninput = () => { c.name = title.value || "Untitled"; save(); renderSidebar(); };
+  main.querySelectorAll(".sw").forEach(s => s.onclick = () => { c.color = s.dataset.c; save(); render(); });
+  if (c.team) document.getElementById("shareBtn").onclick = () => openShare(c);
+
+  const input = document.getElementById("addInput");
+  const add = () => {
+    const text = input.value.trim();
+    if (!text) return;
+    const t = task(text);
+    c.todos.unshift(t); c.selected = t.id; input.value = "";
+    save(); renderTodos(); renderNotes(); renderSidebar();
+  };
+  input.onkeydown = e => { if (e.key === "Enter") add(); };
+  document.getElementById("addBtn").onclick = add;
+
+  renderTodos(); renderNotes();
+}
+
+function renderTodos() {
+  const c = active();
+  const list = document.getElementById("todos");
+  const open = c.todos.filter(t => !t.done), done = c.todos.filter(t => t.done), total = c.todos.length;
+  document.getElementById("count").textContent = total ? `${done.length} / ${total} done` : "";
+  document.getElementById("bar").style.width = total ? (done.length / total * 100) + "%" : "0%";
+
+  list.innerHTML = "";
+  if (!open.length) list.insertAdjacentHTML("beforeend", `<div class="none">${total ? "All done ✓" : "No tasks yet."}</div>`);
+  open.forEach(t => list.appendChild(todoEl(c, t)));
+  if (done.length) {
+    const tog = document.createElement("button");
+    tog.className = "done-toggle";
+    tog.textContent = `${c.showDone ? "▾" : "▸"} Completed (${done.length})`;
+    tog.onclick = () => { c.showDone = !c.showDone; save(); renderTodos(); };
+    list.appendChild(tog);
+    if (c.showDone) done.forEach(t => list.appendChild(todoEl(c, t)));
+  }
+}
+
+function todoEl(c, t) {
+  const d = document.createElement("div");
+  const hasNotes = t.notes && t.notes.replace(/<[^>]*>/g, "").trim();
+  d.className = "todo" + (t.done ? " done" : "") + (c.selected === t.id ? " sel" : "");
+  d.innerHTML = `<div class="check" title="${t.done ? "Click to delete" : "Mark as done"}"></div>
+                 <span class="todo-text">${esc(t.text)}</span>${hasNotes ? `<span class="note-ico" title="Has notes">≡</span>` : ""}`;
+  d.onclick = () => { c.selected = t.id; save(); renderTodos(); renderNotes(); };
+  d.querySelector(".check").onclick = async e => {
+    e.stopPropagation();
+    if (!t.done) { t.done = true; }
+    else {
+      if (!(await confirmBox("Delete task?", `"${t.text}" and its notes will be deleted.`))) return;
+      c.todos = c.todos.filter(x => x !== t);
+      if (c.selected === t.id) c.selected = null;
+    }
+    save(); renderTodos(); renderNotes(); renderSidebar();
+  };
+  return d;
+}
+
+function renderNotes() {
+  const c = active();
+  const panel = document.getElementById("notes");
+  const t = c.todos.find(x => x.id === c.selected);
+  if (!t) {
+    panel.innerHTML = `<div class="empty">Click a task to open its notes.</div>`;
+    return;
+  }
+  panel.innerHTML = `
+    <div class="panel-head"><span class="panel-title">TASK NOTES</span><span class="count">${t.done ? "Completed" : "Open"}</span></div>
+    <input class="task-title" id="taskTitle">
+    <div class="toolbar">
+      <button class="tb" data-cmd="bold"><b>B</b></button>
+      <button class="tb" data-cmd="italic"><i>I</i></button>
+      <button class="tb" data-cmd="underline"><u>U</u></button>
+      <button class="tb" data-cmd="strikeThrough"><s>S</s></button>
+      <div class="sep"></div>
+      <button class="tb" data-block="h2">Heading</button>
+      <button class="tb" data-cmd="insertUnorderedList">• List</button>
+      <div class="sep"></div>
+      ${HIGHLIGHTS.map(h => `<div class="mini" title="Highlight" data-hl="${h}" style="background:${h}"></div>`).join("")}
+      <div class="sep"></div>
+      ${TEXTCOLORS.map(x => `<div class="mini" title="Text color" data-fc="${x}" style="background:${x}"></div>`).join("")}
+      <div class="sep"></div>
+      <button class="tb" data-cmd="removeFormat" title="Clear formatting">Clear</button>
+    </div>
+    <div class="editor scroll" id="editor" contenteditable="true"></div>`;
+
+  const tt = document.getElementById("taskTitle");
+  tt.value = t.text;
+  tt.oninput = () => { t.text = tt.value || "Untitled task"; save(); renderTodos(); };
+
+  const ed = document.getElementById("editor");
+  ed.innerHTML = t.notes || "";
+  ed.oninput = () => { t.notes = ed.innerHTML; save(); };
+  ed.onblur = () => renderTodos();
+  panel.querySelectorAll("[data-cmd], [data-block], [data-hl], [data-fc]").forEach(b => {
+    b.onmousedown = e => e.preventDefault();
+    b.onclick = () => {
+      document.execCommand("styleWithCSS", false, true);
+      if (b.dataset.cmd) document.execCommand(b.dataset.cmd);
+      if (b.dataset.block) document.execCommand("formatBlock", false, b.dataset.block);
+      if (b.dataset.hl) document.execCommand("hiliteColor", false, b.dataset.hl);
+      if (b.dataset.fc) document.execCommand("foreColor", false, b.dataset.fc);
+      t.notes = ed.innerHTML; save();
+    };
+  });
+}
+
+/* ---------- Share dialog (UI only, sync not connected yet) ---------- */
+function openShare(c) {
+  const o = modal(`
+    <h3>Share "${esc(c.name)}"</h3>
+    <p>Everyone with access can view and edit this category.</p>
+    <div class="small-label">INVITE CODE</div>
+    <div class="code-box"><span>${c.code}</span><button class="btn" id="copyCode">Copy</button></div>
+    <div class="small-label">MEMBERS</div>
+    <div>${c.members.map(m => `<div class="member">${avatars([m])}<span>${esc(m)}</span><span class="role">${m === ME ? "Owner" : "Can edit"}</span></div>`).join("")}</div>
+    <div class="hint">Sync is not connected yet. Sharing will work once the backend is set up.</div>
+    <div class="modal-actions" style="margin-top:16px"><button class="btn primary" id="closeShare">Done</button></div>`);
+  o.querySelector("#closeShare").onclick = () => o.remove();
+  o.querySelector("#copyCode").onclick = e => {
+    try { navigator.clipboard.writeText(c.code); e.target.textContent = "Copied"; } catch {}
+  };
+}
+
+function render() { renderSidebar(); renderMain(); }
+render();
+</script>
+</body>
+</html>

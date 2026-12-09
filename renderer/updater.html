@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en" spellcheck="false">
+<head>
+<meta charset="UTF-8">
+<title>Tasky Updater</title>
+<style>
+  :root, [data-theme="graphite"] { --bg: #15171c; --bg1: #2b303b; --fg: 238, 240, 244; }
+  [data-theme="midnight"] { --bg: #0c111d; --bg1: #1c2742; --fg: 232, 238, 250; }
+  [data-theme="mocha"]    { --bg: #191513; --bg1: #352b25; --fg: 244, 238, 232; }
+  [data-theme="sage"]     { --bg: #111714; --bg1: #24302a; --fg: 236, 242, 238; }
+  [data-theme="frost"]    { --bg: #e4e8ef; --bg1: #f7f8fb; --fg: 30, 34, 44; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; user-select: none; }
+  body {
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: rgb(var(--fg));
+    background: radial-gradient(ellipse at 15% 0%, var(--bg1) 0%, transparent 70%), var(--bg);
+    display: flex; flex-direction: column; justify-content: center; padding: 28px 32px; -webkit-app-region: drag;
+  }
+  .blob { position: fixed; width: 260px; height: 260px; border-radius: 50%; filter: blur(80px); opacity: .35; background: #5d6b85; top: -120px; left: -80px; pointer-events: none; }
+  .head { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; position: relative; }
+  .head img { width: 46px; height: 46px; border-radius: 12px; }
+  .name { font-size: 20px; font-weight: 600; }
+  .by { font-size: 12px; color: rgba(var(--fg), .45); margin-left: 6px; font-weight: 400; }
+  .status { font-size: 14px; margin-bottom: 12px; position: relative; min-height: 20px; }
+  .sub { font-size: 12px; color: rgba(var(--fg), .5); margin-top: 10px; display: flex; justify-content: space-between; min-height: 16px; }
+  .bar { height: 6px; border-radius: 3px; background: rgba(var(--fg), .1); overflow: hidden; position: relative; }
+  .bar > div { height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, #8fd9a8, #b9efc9); box-shadow: 0 0 12px rgba(150, 225, 175, .45); transition: width .2s; }
+  .bar.indet > div { width: 35%; animation: indet 1.1s ease-in-out infinite; }
+  @keyframes indet { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+  .err { color: #f2a3a3; }
+</style>
+</head>
+<body>
+  <div class="blob"></div>
+  <div class="head">
+    <img src="../build/icon.png" alt="">
+    <div><span class="name">Tasky</span><span class="by">by phenta23</span></div>
+  </div>
+  <div class="status" id="status">Checking for updates…</div>
+  <div class="bar indet" id="bar"><div id="fill"></div></div>
+  <div class="sub"><span id="left"></span><span id="right"></span></div>
+<script>
+  const u = window.updater || { onStatus() {}, theme: () => "graphite" };
+  Promise.resolve(u.theme()).then(t => { document.documentElement.dataset.theme = t || "graphite"; });
+  const $ = id => document.getElementById(id);
+  u.onStatus(s => {
+    const bar = $("bar"), fill = $("fill");
+    $("status").classList.toggle("err", s.state === "error");
+    if (s.state === "checking") { $("status").textContent = "Checking for updates…"; bar.classList.add("indet"); $("left").textContent = ""; $("right").textContent = ""; }
+    if (s.state === "uptodate") { $("status").textContent = "Tasky is up to date"; bar.classList.remove("indet"); fill.style.width = "100%"; $("right").textContent = "v" + s.current; }
+    if (s.state === "downloading") {
+      $("status").textContent = `Downloading update ${s.version}…`;
+      bar.classList.remove("indet"); fill.style.width = s.pct + "%";
+      $("left").textContent = `${s.mb} / ${s.totalMb} MB`; $("right").textContent = s.pct + "%";
+    }
+    if (s.state === "installing") { $("status").textContent = `Installing ${s.version}…`; bar.classList.add("indet"); $("left").textContent = "Tasky restarts automatically"; $("right").textContent = ""; }
+    if (s.state === "error") { $("status").textContent = "Update failed – starting Tasky"; bar.classList.remove("indet"); fill.style.width = "0"; $("left").textContent = s.message || ""; $("right").textContent = ""; }
+  });
+</script>
+</body>
+</html>

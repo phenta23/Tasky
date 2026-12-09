@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Tasky</title>
+<style>
+  :root, [data-theme="graphite"] { --bg: rgba(36, 40, 49, .95); --fg: 238, 240, 244; }
+  [data-theme="midnight"] { --bg: rgba(26, 34, 54, .95); --fg: 232, 238, 250; }
+  [data-theme="mocha"]    { --bg: rgba(46, 38, 34, .95); --fg: 244, 238, 232; }
+  [data-theme="sage"]     { --bg: rgba(30, 40, 35, .95); --fg: 236, 242, 238; }
+  [data-theme="frost"]    { --bg: rgba(248, 249, 252, .96); --fg: 30, 34, 44; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; background: transparent; overflow: hidden; user-select: none;
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+
+  .tab {
+    position: absolute; top: 0; right: 0; height: 70px; width: 22px; cursor: pointer;
+    display: flex; align-items: center; justify-content: flex-start; gap: 10px; overflow: hidden;
+    padding-left: 8px; white-space: nowrap;
+    background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,0)), var(--bg);
+    border: 1px solid rgba(var(--fg), .16); border-right: none; border-radius: 12px 0 0 12px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.12);
+    transition: width .2s cubic-bezier(.2,.8,.2,1), background .2s;
+  }
+  .grip { flex-shrink: 0; width: 3px; height: 28px; border-radius: 2px; background: rgba(var(--fg), .45); transition: opacity .15s; }
+  .label { display: flex; align-items: center; gap: 9px; opacity: 0; transform: translateX(10px); transition: opacity .18s .05s, transform .2s .05s; }
+  .label svg { flex-shrink: 0; }
+  .label span { font-size: 13px; font-weight: 600; color: rgb(var(--fg)); }
+  .icon { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center;
+    background: rgba(var(--fg), .12); border: 1px solid rgba(var(--fg), .18); }
+
+  body.open .tab { width: 168px; padding-right: 14px; }
+  body.open .grip { opacity: 0; width: 0; }
+  body.open .label { opacity: 1; transform: none; }
+  .tab:active { filter: brightness(1.1); }
+  body.enter .tab { animation: slideIn .32s cubic-bezier(.2, .9, .25, 1.15) both; }
+  @keyframes slideIn { from { transform: translateX(100%); } }
+</style>
+</head>
+<body>
+  <div class="tab" id="tab" title="Open Tasky">
+    <div class="grip"></div>
+    <div class="label">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgb(var(--fg))" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="opacity:.6"><path d="M15 18l-6-6 6-6"/></svg>
+      <div class="icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="rgb(var(--fg))" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+      <span>Open Tasky</span>
+    </div>
+  </div>
+<script>
+  const bridge = window.slider || { hover() {}, open() {}, onTheme() {} };
+  const setTheme = t => { document.documentElement.dataset.theme = t || "graphite"; };
+  setTheme(new URLSearchParams(location.search).get("theme"));
+  // the main process sends the theme every time the tab appears → slide in
+  bridge.onTheme(t => {
+    setTheme(t);
+    document.body.classList.remove("enter"); void document.body.offsetWidth; document.body.classList.add("enter");
+  });
+
+  const tab = document.getElementById("tab");
+  let closeTimer = null;
+  tab.addEventListener("mouseenter", () => {
+    clearTimeout(closeTimer);
+    bridge.hover(true);                               // widen the window first …
+    requestAnimationFrame(() => document.body.classList.add("open"));   // … then slide out
+  });
+  tab.addEventListener("mouseleave", () => {
+    document.body.classList.remove("open");
+    closeTimer = setTimeout(() => bridge.hover(false), 220);            // shrink after the animation
+  });
+  tab.addEventListener("click", () => {
+    document.body.classList.remove("open");
+    bridge.hover(false);
+    bridge.open();
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+{
+  "name": "tasky",
+  "productName": "Tasky",
+  "version": "1.9.0",
+  "description": "Tasky - tasks, notes and daily goals",
+  "author": "phenta23",
+  "license": "UNLICENSED",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64"
+  },
+  "dependencies": {
+    "@koromix/koffi-win32-x64": "^3.4.1",
+    "@supabase/supabase-js": "^2.120.0",
+    "koffi": "^3.4.1"
+  },
+  "devDependencies": {
+    "electron": "^45.6.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.phenta23.tasky",
+    "productName": "Tasky",
+    "copyright": "Made by phenta23",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "slider-preload.js",
+      "updater-preload.js",
+      "renderer/**/*",
+      "build/icon.png",
+      "build/icon.ico"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": true
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Tasky",
+      "runAfterFinish": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "uninstallDisplayName": "Tasky",
+      "artifactName": "Tasky-Setup-${version}.exe",
+      "include": "build/installer.nsh"
+    }
+  }
+}
