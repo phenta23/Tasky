@@ -1292,7 +1292,10 @@ function sanitizeHtml(html) {
     });
   };
   walk(tpl.content);
-  return tpl.innerHTML;
+  const root = document.createElement("div");
+  root.append(tpl.content);
+  upgradeTags(root);
+  return root.innerHTML;
 }
 
 const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>"']*[^\s<>"'.,;:!?)\]]/gi;
@@ -1537,6 +1540,36 @@ function chipBlock(block, tagId) {
   line.insertBefore(chip, first);
   chip.after(document.createTextNode(" "));
 }
+function wrapLines(lines, tagId) {
+  const block = document.createElement("div");
+  block.className = "tag-block tb-" + tagId;
+  lines[0].before(block);
+  block.append(...lines);
+  if (block.lastChild && block.lastChild.nodeName === "BR") block.lastChild.remove();   // the block ends the line itself
+  chipBlock(block, tagId);
+  return block;
+}
+// the nodes that make up the line `node` is in (null inside lists or for an empty line)
+function lineNodes(root, node) {
+  const { parent, before } = lineStart(root, node);
+  if (parent.closest("li, .tag-block")) return null;
+  const kids = [...parent.childNodes];
+  if (parent !== root && !kids.some(n => isBlockEl(n) || (n.nodeName === "BR" && n !== parent.lastChild))) return [parent];   // a one-line <div>
+  const nodes = [];
+  for (let n = before && before.parentNode === parent ? before : parent.firstChild; n && !isBlockEl(n); n = n.nextSibling) {
+    nodes.push(n); if (n.nodeName === "BR") break;
+  }
+  return nodes.some(n => n.nodeType === 1 ? n.nodeName !== "BR" : n.nodeValue.trim()) ? nodes : null;
+}
+// older notes: a tag in front of a single line also gets the block background
+function upgradeTags(root) {
+  root.querySelectorAll(".note-tag").forEach(chip => {
+    if (chip.closest(".tag-block, li") || !root.contains(chip)) return;
+    const id = (chip.className.match(/tag-([a-z]+)/) || [])[1];
+    const lines = id && TAG_IDS.has(id) && lineNodes(root, chip);
+    if (lines) wrapLines(lines, id);
+  });
+}
 function applyTag(ed, tagId) {
   const sel = window.getSelection();
   if (!sel.rangeCount || !ed.contains(sel.anchorNode)) return false;
@@ -1548,18 +1581,9 @@ function applyTag(ed, tagId) {
     if (same || !tagId) { chipBlock(inBlock, null); inBlock.replaceWith(...inBlock.childNodes); return true; }
     inBlock.className = "tag-block tb-" + tagId; chipBlock(inBlock, tagId); return true;
   }
-  // several lines selected: wrap them in one block with the tag on its first line
-  const lines = !sel.isCollapsed && tagId && selectedLines(ed, sel.getRangeAt(0));
-  if (lines) {
-    const block = document.createElement("div");
-    block.className = "tag-block tb-" + tagId;
-    lines[0].before(block);
-    block.append(...lines);
-    if (block.lastChild && block.lastChild.nodeName === "BR") block.lastChild.remove();   // the block ends the line itself
-    chipBlock(block, tagId);
-    sel.removeAllRanges();
-    return true;
-  }
+  // the tagged lines (several selected, or the line of the cursor) get a block with the tag on its first line
+  const lines = tagId && ((!sel.isCollapsed && selectedLines(ed, sel.getRangeAt(0))) || lineNodes(ed, anchorNode));
+  if (lines) { wrapLines(lines, tagId); sel.removeAllRanges(); return true; }
   const firstOfLine = () => {
     const { parent, before } = lineStart(ed, anchorNode);
     let n = before && before.parentNode === parent ? before : parent.firstChild;
