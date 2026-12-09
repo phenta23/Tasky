@@ -25,7 +25,14 @@ const $ = id => document.getElementById(id);
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const load = (k, fb) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? fb; } catch { return fb; } };
-const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+let storeWarned = 0;
+const store = (k, v) => {
+  try { localStorage.setItem(k, JSON.stringify(v)); }
+  catch (e) {
+    console.warn("save failed", e);
+    if (Date.now() - storeWarned > 10000) { storeWarned = Date.now(); toast("Could not save – storage is full. Remove some images from your notes."); }
+  }
+};
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const task = (text, done = false, notes = "") => ({ id: uid(), text, done, notes });
 const plain = html => (html || "").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim();
@@ -1135,6 +1142,10 @@ function renderNotes() {
     <div class="tag-bubble" id="tagBubble">${TAGS.map(tg => `<button class="tag tag-${tg.id}" data-tag="${tg.id}">${tg.label}</button>`).join("")}
       <button class="tag-none" data-tag="" title="Remove tag">✕</button></div>
     <div class="editor scroll" id="editor" spellcheck="false" contenteditable="${edit}" data-placeholder="${edit ? "Write notes for this task …" : "No notes yet."}"></div>
+    <div class="img-tools" id="imgTools">
+      <button data-img="smaller" title="Smaller">−</button><button data-img="bigger" title="Bigger">+</button>
+      <button data-img="delete" class="danger" title="Delete image">${TRASH}</button>
+    </div>
     <button class="link-copy" id="linkCopy" title="Copy link" tabindex="-1">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
     </button>`;
@@ -1166,6 +1177,7 @@ function renderNotes() {
   const saveNotes = () => ops.patchTask(curC(), curT(), { notes: ed.innerHTML }, true);
   wireTags(ed, panel, saveNotes);
   wireAutoNumbering(ed, saveNotes);
+  wireImages(ed, panel, saveNotes);
   panel.querySelectorAll("[data-cmd], [data-block], [data-hl], [data-fc]").forEach(b => {
     b.onmousedown = e => e.preventDefault();
     b.onclick = () => {
@@ -1242,9 +1254,11 @@ const TAGS = [
   { id: "bug", label: "Bug" }
 ];
 const TAG_IDS = new Set(TAGS.map(t => t.id));
-const ALLOWED_TAGS = new Set(["B", "STRONG", "I", "EM", "U", "S", "STRIKE", "H2", "H3", "UL", "OL", "LI", "BR", "DIV", "P", "SPAN", "FONT", "A", "MARK"]);
+const ALLOWED_TAGS = new Set(["IMG", "B", "STRONG", "I", "EM", "U", "S", "STRIKE", "H2", "H3", "UL", "OL", "LI", "BR", "DIV", "P", "SPAN", "FONT", "A", "MARK"]);
 const ALLOWED_CSS = ["color", "background-color", "font-weight", "font-style", "text-decoration", "text-decoration-line"];
 const safeUrl = u => /^https?:\/\//i.test(u || "") ? u : "";
+// images in notes: embedded (data:) pictures, or https links pasted from a web page
+const safeImg = u => /^data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/=]+$/i.test(u || "") || /^https:\/\//i.test(u || "") ? u : "";
 // notes can come from other people: keep formatting, drop everything that could run code
 function sanitizeHtml(html) {
   const tpl = document.createElement("template");
@@ -1257,6 +1271,8 @@ function sanitizeHtml(html) {
       const href = el.tagName === "A" ? safeUrl(el.getAttribute("href")) : "";
       const color = el.tagName === "FONT" ? el.getAttribute("color") : null;
       const tagId = el.tagName === "SPAN" && (el.className.match(/^note-tag tag-([a-z]+)$/) || [])[1];
+      const imgSrc = el.tagName === "IMG" ? safeImg(el.getAttribute("src")) : "";
+      const imgW = el.tagName === "IMG" ? (el.style.width.match(/^(\d{1,3})%$/) || [])[1] : null;
       const blockId = el.tagName === "DIV" && (el.className.match(/^tag-block tb-([a-z]+)$/) || [])[1];
       const css = ALLOWED_CSS.map(p => [p, el.style.getPropertyValue(p)]).filter(([, v]) => v && !/url\(|expression/i.test(v));
       [...el.attributes].forEach(a => el.removeAttribute(a.name));
@@ -1266,6 +1282,11 @@ function sanitizeHtml(html) {
       if (tagId && TAG_IDS.has(tagId)) {              // keep note tags (Important, Idea …)
         el.className = "note-tag tag-" + tagId; el.setAttribute("contenteditable", "false");
         el.textContent = TAGS.find(x => x.id === tagId).label;
+      }
+      if (el.tagName === "IMG") {
+        if (!imgSrc) { el.remove(); return; }
+        el.setAttribute("src", imgSrc); el.setAttribute("alt", ""); el.className = "note-img";
+        el.removeAttribute("style"); if (imgW) el.style.width = Math.min(100, +imgW) + "%";
       }
       if (blockId && TAG_IDS.has(blockId)) el.className = "tag-block tb-" + blockId;   // several lines under one tag
     });
@@ -1363,17 +1384,105 @@ function wireLinks(ed, panel) {
   });
 }
 
+/* ================= Images in notes: paste, drag & drop, resize, delete ================= */
+const IMG_MAX = 1600;                    // longest side after shrinking
+// shortcut: images are stored inside the notes (base64), fine for screenshots; a real file storage would be needed for many big pictures
+function imageToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read the image"));
+    reader.onload = () => {
+      if (file.type === "image/gif" && file.size < 1.5e6) return resolve(reader.result);   // keep small GIFs animated
+      const img = new Image();
+      img.onerror = () => reject(new Error("Unsupported image"));
+      img.onload = () => {
+        const k = Math.min(1, IMG_MAX / Math.max(img.width, img.height));
+        const cv = document.createElement("canvas");
+        cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+        cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+        resolve(cv.toDataURL("image/webp", 0.85));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+const imageFiles = dt => [...(dt?.files || [])].filter(f => /^image\/(png|jpeg|gif|webp|bmp)$/.test(f.type));
+async function insertImages(ed, files) {
+  for (const f of files) {
+    try {
+      const url = await imageToDataUrl(f);
+      if (!safeImg(url)) throw new Error("Unsupported image");
+      ed.focus();
+      document.execCommand("insertHTML", false, `<img class="note-img" src="${url}" alt="">`);
+    } catch (e) { toast(e.message); }
+  }
+}
+function wireImages(ed, panel, save) {
+  const tools = panel.querySelector("#imgTools");
+  let current = null;
+  const hide = () => { tools.classList.remove("show"); if (current) current.classList.remove("img-sel"); current = null; };
+  const place = () => {
+    if (!current || !ed.contains(current)) return hide();
+    const pr = panel.getBoundingClientRect(), r = current.getBoundingClientRect();
+    tools.style.left = (r.right - pr.left - tools.offsetWidth - 6) + "px";
+    tools.style.top = (r.top - pr.top + 6) + "px";
+  };
+  ed.addEventListener("paste", e => {
+    const files = imageFiles(e.clipboardData);
+    if (files.length) { e.preventDefault(); insertImages(ed, files); return; }
+    // pasted web content: drop pictures that cannot be shown (local files, blobs)
+    setTimeout(() => ed.querySelectorAll("img").forEach(img => {
+      if (!safeImg(img.getAttribute("src"))) img.remove(); else img.className = "note-img";
+    }), 0);
+  });
+  ed.addEventListener("dragover", e => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); });
+  ed.addEventListener("drop", e => {
+    const files = imageFiles(e.dataTransfer);
+    if (!files.length) return;
+    e.preventDefault();
+    const r = document.caretRangeFromPoint(e.clientX, e.clientY);
+    if (r && ed.contains(r.startContainer)) { const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
+    insertImages(ed, files);
+  });
+  ed.addEventListener("click", e => {
+    const img = e.target.closest("img.note-img");
+    if (!img) return hide();
+    if (current) current.classList.remove("img-sel");
+    current = img; img.classList.add("img-sel");
+    tools.classList.add("show"); place();
+  });
+  ed.addEventListener("scroll", place);
+  ed.addEventListener("blur", () => setTimeout(() => { if (!tools.matches(":hover")) hide(); }, 150));
+  tools.querySelectorAll("button").forEach(b => {
+    b.onmousedown = e => e.preventDefault();
+    b.onclick = () => {
+      if (!current) return;
+      if (b.dataset.img === "delete") { current.remove(); hide(); save(); return; }
+      const now = Math.round(current.getBoundingClientRect().width / ed.clientWidth * 100);
+      const steps = [15, 25, 35, 50, 65, 80, 100];
+      const next = b.dataset.img === "bigger" ? steps.find(x => x > now + 2) || 100 : [...steps].reverse().find(x => x < now - 2) || 15;
+      current.style.width = next + "%";
+      save(); requestAnimationFrame(place);
+    };
+  });
+}
+// a file dropped anywhere else must not open in the window
+document.addEventListener("dragover", e => { if (e.dataTransfer?.types.includes("Files") && !e.target.closest?.("#editor")) e.preventDefault(); });
+document.addEventListener("drop", e => { if (e.dataTransfer?.types.includes("Files") && !e.target.closest?.("#editor")) e.preventDefault(); });
+
 /* ================= Note tags: a colored label in front of a line ================= */
 // the line (block) the cursor or selection is in
 function lineStart(ed, node) {
   let n = node.nodeType === 3 ? node.parentNode : node;
   const block = n.closest && n.closest("li, div, p, h2, h3");
-  if (block && block !== ed && ed.contains(block)) return { parent: block, before: block.firstChild };
-  // a bare first line directly inside the editor: walk back to the previous block / <br>
-  let top = node; while (top.parentNode !== ed) top = top.parentNode;
+  const parent = block && block !== ed && ed.contains(block) ? block : ed;
+  if (node === parent) return { parent, before: parent.firstChild };
+  // walk back to the previous <br> / block: a block can hold several lines separated by <br>
+  let top = node; while (top.parentNode !== parent) top = top.parentNode;
   let first = top;
   while (first.previousSibling && !/^(DIV|P|LI|H2|H3|UL|OL|BR)$/.test(first.previousSibling.nodeName || "")) first = first.previousSibling;
-  return { parent: ed, before: first };
+  return { parent, before: first };
 }
 const isBlockEl = n => n && /^(DIV|P|H2|H3|UL|OL)$/.test(n.nodeName);
 const chipFor = tagId => {
@@ -1385,9 +1494,20 @@ const chipFor = tagId => {
 };
 // the editor's top-level nodes (whole lines) covered by the selection, or null for a single line
 function selectedLines(ed, range) {
-  const topOf = n => { while (n && n.parentNode !== ed) n = n.parentNode; return n; };
-  let a = range.startContainer === ed ? ed.childNodes[range.startOffset] : topOf(range.startContainer);
-  let b = range.endContainer === ed ? ed.childNodes[Math.max(0, range.endOffset - 1)] : topOf(range.endContainer);
+  let root = ed, a, b;
+  for (;;) {
+    const topOf = n => { while (n && n.parentNode !== root) n = n.parentNode; return n; };
+    // the selection may start/end outside this block (e.g. everything selected): then it covers the block's first/last line
+    a = !root.contains(range.startContainer) ? root.firstChild
+      : range.startContainer === root ? root.childNodes[range.startOffset] : topOf(range.startContainer);
+    b = !root.contains(range.endContainer) ? root.lastChild
+      : range.endContainer === root ? root.childNodes[Math.max(0, range.endOffset - 1)] : topOf(range.endContainer);
+    // a selection that ends right at the start of a line does not include that line
+    if (a && b && a !== b && range.endOffset === 0 && range.endContainer !== root && b.previousSibling) b = b.previousSibling;
+    // all lines inside one block (e.g. pasted text with <br>): look at the lines inside it
+    if (a && a === b && /^(DIV|P)$/.test(a.nodeName) && !a.classList.contains("tag-block")) { root = a; continue; }
+    break;
+  }
   if (!a || !b) return null;
   if (a === b) {          // one list with several selected items counts as several lines
     const li = n => n.nodeType === 1 ? n.closest("li") : n.parentElement?.closest("li");

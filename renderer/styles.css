@@ -399,6 +399,16 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .editor a.note-link { color: #7cb2ff; text-decoration: underline; text-decoration-color: rgba(124, 178, 255, .45); text-underline-offset: 2px; cursor: pointer; }
 .editor a.note-link:hover { color: #a3c9ff; text-decoration-color: currentColor; }
 [data-theme="frost"] .editor a.note-link { color: #2563d9; }
+.editor img.note-img { display: block; max-width: 100%; height: auto; border-radius: 8px; margin: 6px 0; cursor: pointer; outline: 2px solid transparent; outline-offset: 2px; transition: outline-color .12s; }
+.editor img.note-img.img-sel { outline-color: rgba(var(--fg), .55); }
+.img-tools {
+  position: absolute; z-index: 6; display: flex; gap: 4px; padding: 4px; border-radius: 9px; opacity: 0; pointer-events: none;
+  background: var(--modal-bg); border: 1px solid var(--border-strong); box-shadow: 0 6px 18px var(--shadow); transition: opacity .12s;
+}
+.img-tools.show { opacity: 1; pointer-events: auto; }
+.img-tools button { width: 26px; height: 26px; display: grid; place-items: center; border: none; border-radius: 6px; background: none; color: var(--text); cursor: pointer; font-size: 16px; }
+.img-tools button:hover { background: rgba(var(--fg), .14); }
+.img-tools button.danger:hover { background: rgba(235, 105, 105, .2); color: #f08a8a; }
 .link-copy {
   position: absolute; z-index: 6; transform: translateY(-50%) scale(.85); opacity: 0; pointer-events: none;
   width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; cursor: pointer;
