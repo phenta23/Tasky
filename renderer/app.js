@@ -276,7 +276,7 @@ async function refreshTeams() {
       todos: (r.team_tasks || [])
         .sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || new Date(b.created_at) - new Date(a.created_at))
         .map(t => ({ id: t.id, text: t.text, done: t.done, notes: t.notes || "", position: t.position ?? 0,
-                     parentId: t.parent_id || null,
+                     parentId: t.parent_id || null, color: t.color || null,
                      updatedBy: t.updated_by, updatedAt: t.updated_at ? new Date(t.updated_at).getTime() : 0 }))
     }));
     // nicknames + profile pictures of everyone involved
@@ -449,6 +449,18 @@ function showMenu(x, y, items) {
   m.className = "ctx-menu";
   items.forEach(it => {
     if (it === "-") { m.insertAdjacentHTML("beforeend", `<div class="ctx-sep"></div>`); return; }
+    if (it.colors) {          // a row of color dots (first = no color)
+      const row = document.createElement("div"); row.className = "ctx-colors";
+      [null, ...it.colors].forEach(col => {
+        const sw = document.createElement("div");
+        sw.className = "sw" + (col === (it.value || null) ? " sel" : "") + (col ? "" : " none");
+        sw.title = col ? "Color" : "No color";
+        if (col) sw.style.background = col;
+        sw.onclick = () => { closeMenu(); it.fn(col); };
+        row.appendChild(sw);
+      });
+      m.appendChild(row); return;
+    }
     const b = document.createElement("button");
     b.className = "ctx-item" + (it.danger ? " danger" : "");
     b.innerHTML = `<span class="ctx-ico">${it.icon || ""}</span><span>${esc(it.label)}</span>`;
@@ -992,6 +1004,7 @@ function todoEl(c, t, depth = 0) {
   const d = document.createElement("div");
   d.className = "todo" + (t.done ? " done" : "") + (u.selected === t.id ? " sel" : "") + (edit ? "" : " readonly") + (depth ? " sub" : "");
   d.style.setProperty("--depth", depth);
+  if (COLORS.includes(t.color)) { d.classList.add("colored"); d.style.setProperty("--tc", t.color); }
   d.dataset.id = t.id;
   d.innerHTML = `
     ${kids.length ? `<button class="twisty ${collapsed ? "" : "open"}" title="${collapsed ? "Show" : "Hide"} subtasks">
@@ -1021,6 +1034,7 @@ function todoEl(c, t, depth = 0) {
     if (depth < 3) items.push({ label: "Add subtask", icon: "＋", fn: () => addSubtask(c, t) });
     items.push({ label: "Rename", icon: "✎", fn: () => startRename(c, t) });
     items.push({ label: "Open notes", icon: "≡", fn: () => d.click() });
+    items.push({ colors: COLORS, value: t.color, fn: col => { ops.patchTask(c, t, { color: col }); renderTodos(); } });
     if (kids.length) items.push({ label: collapsed ? "Show subtasks" : "Hide subtasks", icon: collapsed ? "▸" : "▾", fn: () => tw.click() });
     items.push("-");
     items.push({ label: kids.length ? "Delete with subtasks" : "Delete", icon: "✕", danger: true, fn: () => deleteTaskWithUndo(c, t) });
@@ -1202,6 +1216,7 @@ function onTaskBroadcast(p) {
   const t = c.todos.find(x => x.id === p.id); if (!t) return;
   const allowed = {};
   ["text", "notes", "done"].forEach(k => { if (k in p.patch) allowed[k] = p.patch[k]; });
+  if ("color" in p.patch) allowed.color = COLORS.includes(p.patch.color) ? p.patch.color : null;
   Object.assign(t, allowed, { updatedBy: p.by, updatedAt: Date.now() });
   if (ui.view === "cat" && activeCat() === c) {
     if (!document.activeElement || !document.activeElement.matches(".rename-input")) renderTodos();
@@ -1237,6 +1252,7 @@ function sanitizeHtml(html) {
       const href = el.tagName === "A" ? safeUrl(el.getAttribute("href")) : "";
       const color = el.tagName === "FONT" ? el.getAttribute("color") : null;
       const tagId = el.tagName === "SPAN" && (el.className.match(/^note-tag tag-([a-z]+)$/) || [])[1];
+      const blockId = el.tagName === "DIV" && (el.className.match(/^tag-block tb-([a-z]+)$/) || [])[1];
       const css = ALLOWED_CSS.map(p => [p, el.style.getPropertyValue(p)]).filter(([, v]) => v && !/url\(|expression/i.test(v));
       [...el.attributes].forEach(a => el.removeAttribute(a.name));
       css.forEach(([p, v]) => el.style.setProperty(p, v));
@@ -1246,6 +1262,7 @@ function sanitizeHtml(html) {
         el.className = "note-tag tag-" + tagId; el.setAttribute("contenteditable", "false");
         el.textContent = TAGS.find(x => x.id === tagId).label;
       }
+      if (blockId && TAG_IDS.has(blockId)) el.className = "tag-block tb-" + blockId;   // several lines under one tag
     });
   };
   walk(tpl.content);
@@ -1353,10 +1370,71 @@ function lineStart(ed, node) {
   while (first.previousSibling && !/^(DIV|P|LI|H2|H3|UL|OL|BR)$/.test(first.previousSibling.nodeName || "")) first = first.previousSibling;
   return { parent: ed, before: first };
 }
+const isBlockEl = n => n && /^(DIV|P|H2|H3|UL|OL)$/.test(n.nodeName);
+const chipFor = tagId => {
+  const chip = document.createElement("span");
+  chip.className = "note-tag tag-" + tagId;
+  chip.contentEditable = "false";
+  chip.textContent = TAGS.find(x => x.id === tagId).label;
+  return chip;
+};
+// the editor's top-level nodes (whole lines) covered by the selection, or null for a single line
+function selectedLines(ed, range) {
+  const topOf = n => { while (n && n.parentNode !== ed) n = n.parentNode; return n; };
+  let a = range.startContainer === ed ? ed.childNodes[range.startOffset] : topOf(range.startContainer);
+  let b = range.endContainer === ed ? ed.childNodes[Math.max(0, range.endOffset - 1)] : topOf(range.endContainer);
+  if (!a || !b) return null;
+  if (a === b) {          // one list with several selected items counts as several lines
+    const li = n => n.nodeType === 1 ? n.closest("li") : n.parentElement?.closest("li");
+    return /^(UL|OL)$/.test(a.nodeName) && li(range.startContainer) !== li(range.endContainer) ? [a] : null;
+  }
+  const nodes = []; for (let n = a; n; n = n.nextSibling) { nodes.push(n); if (n === b) break; }
+  if (!nodes.some((n, i) => isBlockEl(n) || (n.nodeName === "BR" && i < nodes.length - 1))) return null;
+  // grow to whole lines
+  if (!isBlockEl(nodes[0])) while (nodes[0].previousSibling && !isBlockEl(nodes[0].previousSibling) && nodes[0].previousSibling.nodeName !== "BR") nodes.unshift(nodes[0].previousSibling);
+  let last = nodes[nodes.length - 1];
+  if (!isBlockEl(last)) while (last.nodeName !== "BR" && last.nextSibling && !isBlockEl(last.nextSibling)) nodes.push(last = last.nextSibling);
+  return nodes;
+}
+// put the chip in front of the block's first line (replacing a chip that is already there)
+function chipBlock(block, tagId) {
+  let line = block;
+  while (isBlockEl(line.firstElementChild) && line.firstElementChild === line.firstChild) line = line.firstChild.nodeName.match(/^(UL|OL)$/) ? line.firstChild.firstChild || line.firstChild : line.firstChild;
+  let first = line.firstChild;
+  while (first && first.nodeType === 3 && !first.nodeValue.trim()) first = first.nextSibling;
+  if (first && first.classList && first.classList.contains("note-tag")) {
+    const next = first.nextSibling;
+    if (next && next.nodeType === 3) next.nodeValue = next.nodeValue.replace(/^[  ]/, "");
+    first.remove(); first = line.firstChild;
+  }
+  if (!tagId) return;
+  const chip = chipFor(tagId);
+  line.insertBefore(chip, first);
+  chip.after(document.createTextNode(" "));
+}
 function applyTag(ed, tagId) {
   const sel = window.getSelection();
   if (!sel.rangeCount || !ed.contains(sel.anchorNode)) return false;
   const anchorNode = sel.anchorNode;
+  // inside a tagged block: change or remove the block's tag
+  const inBlock = (anchorNode.nodeType === 1 ? anchorNode : anchorNode.parentElement).closest(".tag-block");
+  if (inBlock && ed.contains(inBlock)) {
+    const same = inBlock.classList.contains("tb-" + tagId);
+    if (same || !tagId) { chipBlock(inBlock, null); inBlock.replaceWith(...inBlock.childNodes); return true; }
+    inBlock.className = "tag-block tb-" + tagId; chipBlock(inBlock, tagId); return true;
+  }
+  // several lines selected: wrap them in one block with the tag on its first line
+  const lines = !sel.isCollapsed && tagId && selectedLines(ed, sel.getRangeAt(0));
+  if (lines) {
+    const block = document.createElement("div");
+    block.className = "tag-block tb-" + tagId;
+    lines[0].before(block);
+    block.append(...lines);
+    if (block.lastChild && block.lastChild.nodeName === "BR") block.lastChild.remove();   // the block ends the line itself
+    chipBlock(block, tagId);
+    sel.removeAllRanges();
+    return true;
+  }
   const firstOfLine = () => {
     const { parent, before } = lineStart(ed, anchorNode);
     let n = before && before.parentNode === parent ? before : parent.firstChild;
@@ -1373,10 +1451,7 @@ function applyTag(ed, tagId) {
     if (same || !tagId) return true;
     ({ parent, first } = firstOfLine());
   } else if (!tagId) return false;
-  const chip = document.createElement("span");
-  chip.className = "note-tag tag-" + tagId;
-  chip.contentEditable = "false";
-  chip.textContent = TAGS.find(x => x.id === tagId).label;
+  const chip = chipFor(tagId);
   parent.insertBefore(chip, first && first.parentNode === parent ? first : parent.firstChild);
   chip.after(document.createTextNode("\u00a0"));
   return true;

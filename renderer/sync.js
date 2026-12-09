@@ -82,7 +82,7 @@ const Sync = (() => {
     // ---------- categories ----------
     async loadTeams() {
       return check(await sb.from("team_categories")
-        .select("id,name,color,invite_code,view_code,owner_id,created_at,deleted_at,team_members(user_id,display_name,role),team_tasks(id,text,done,notes,created_at,position,updated_by,updated_at,parent_id),team_invites(email,role)")
+        .select("id,name,color,invite_code,view_code,owner_id,created_at,deleted_at,team_members(user_id,display_name,role),team_tasks(id,text,done,notes,created_at,position,updated_by,updated_at,parent_id,color),team_invites(email,role)")
         .order("created_at"));
     },
     async acceptInvites(name) { return check(await sb.rpc("accept_invites", { p_name: name || "" })); },
@@ -167,7 +167,7 @@ const Sync = (() => {
     async restoreTasks(categoryId, tasks) {        // undo a delete (same ids, notes and order)
       check(await sb.from("team_tasks").insert(tasks.map(t => ({
         id: t.id, category_id: categoryId, text: t.text, done: t.done, notes: t.notes || "",
-        position: t.position ?? 0, parent_id: t.parentId || null }))));
+        position: t.position ?? 0, parent_id: t.parentId || null, color: t.color || null }))));
     },
     async updateTask(id, patch) {
       check(await sb.from("team_tasks").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id));

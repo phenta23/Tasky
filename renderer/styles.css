@@ -326,6 +326,11 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .ctx-item.danger:hover { background: rgba(235, 105, 105, .14); }
 .ctx-ico { width: 16px; text-align: center; color: var(--muted); }
 .ctx-item.danger .ctx-ico { color: inherit; }
+.ctx-colors { display: flex; gap: 7px; padding: 8px 10px; }
+.sw.none { background: transparent; border: 1.5px dashed rgba(var(--fg), .4); box-sizing: border-box; }
+.todo.colored { box-shadow: inset 4px 0 0 var(--tc); background: color-mix(in srgb, var(--tc) 22%, transparent); }
+.todo.colored:hover { background: color-mix(in srgb, var(--tc) 30%, transparent); }
+.todo.colored.sel { background: color-mix(in srgb, var(--tc) 34%, var(--strong)); }
 .ctx-sep { height: 1px; margin: 4px 6px; background: var(--border); }
 
 /* ================= Toast with Undo ================= */
@@ -348,6 +353,13 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .tag-feature   { background: #f2dc8a; }
 .tag-question  { background: #a9c8f2; }
 .tag-bug       { background: #d9b3ef; }
+/* several lines marked together: tag on the first line, a soft band along all of them */
+.tag-block { border-left: 3px solid var(--tb); background: color-mix(in srgb, var(--tb) 9%, transparent); border-radius: 0 6px 6px 0; padding: 2px 0 2px 9px; margin: 3px 0; }
+.tb-important { --tb: #f4a7a7; }
+.tb-idea      { --tb: #a8e3b6; }
+.tb-feature   { --tb: #f2dc8a; }
+.tb-question  { --tb: #a9c8f2; }
+.tb-bug       { --tb: #d9b3ef; }
 .tag-bubble {
   position: absolute; z-index: 7; display: flex; gap: 5px; align-items: center; padding: 6px; border-radius: 12px;
   background: var(--modal-bg); border: 1px solid var(--border-strong); box-shadow: 0 10px 30px var(--shadow);
